@@ -1,0 +1,11 @@
+{
+ "files": 72,
+ "ubl": 38,
+ "cii": 34,
+ "allNineFieldsRead": 72,
+ "totalsAddUp": 72,
+ "withIban": 62,
+ "withDueDate": 47,
+ "modelCalls": 0,
+ "sha256OfValues": "8a763e44441ef6abf63da7c8981605cb155b0cb23337a31b73db26e45c9cf10e"
+}
