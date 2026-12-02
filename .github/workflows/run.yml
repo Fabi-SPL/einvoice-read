@@ -1,0 +1,32 @@
+# Runs the published check on GitHub's own machine: on every push, once a week, and on request.
+# The run page summary shows the whole table, and the last line reads SAME when every count and value is the one we published.
+name: run
+
+on:
+  push:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: node run.mjs
+        shell: bash
+        run: |
+          set +e
+          node run.mjs 2>&1 | tee run-output.txt
+          code=${PIPESTATUS[0]}
+          { echo '```'; cat run-output.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
