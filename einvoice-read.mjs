@@ -1,7 +1,10 @@
-// Reads German e-invoices (XRechnung: UBL or CII syntax) with plain code. No model, no XML library.
-// usage: node einvoice-read.mjs <folder with .xml> [out.json]
+// Reads German e-invoices (XRechnung: UBL or CII syntax, and ZUGFeRD or Factur-X PDFs with CII inside) with plain code.
+// No model, no XML library, no PDF library.
+// usage: node einvoice-read.mjs <folder with .xml and .pdf> [out.json]
 import fs from "node:fs"
 import path from "node:path"
+import crypto from "node:crypto"
+import { invoiceFromPdf, rootOf } from "./pdf.mjs"
 
 const dir = process.argv[2]
 const out = process.argv[3]
@@ -44,6 +47,7 @@ function cii(s) {
   const vat = seller.match(new RegExp(`<${tag("ID")}\\s[^>]*schemeID="VA"[^>]*>([^<]*)<`))
   return {
     syntax: "CII",
+    profile: first(block(s, "GuidelineSpecifiedDocumentContextParameter"), "ID"),
     number: first(doc, "ID"),
     issued: day(first(block(doc, "IssueDateTime"), "DateTimeString")),
     due: day(first(block(settle, "DueDateDateTime"), "DateTimeString")),
@@ -61,14 +65,26 @@ function cii(s) {
 }
 
 if (process.exitCode !== 2) {
-  const files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".xml")).sort()
+  const files = fs.readdirSync(dir).filter((f) => /\.(xml|pdf)$/i.test(f)).sort()
   const must = ["number", "issued", "seller", "buyer", "currency", "net", "tax", "gross", "payable"]
   const rows = []
   const t0 = process.hrtime.bigint()
   for (const f of files) {
-    const s = fs.readFileSync(path.join(dir, f), "utf8")
-    const isCii = /CrossIndustryInvoice/.test(s.slice(0, 2000))
-    const r = isCii ? cii(s) : ubl(s)
+    let r
+    if (/\.pdf$/i.test(f)) {
+      // a ZUGFeRD or Factur-X PDF: take the CII invoice out of it, then read it like any CII file
+      const got = invoiceFromPdf(fs.readFileSync(path.join(dir, f)))
+      // XML reads a line end written as CR LF or CR as one LF (XML 1.0, section 2.11), so a name broken over two lines reads the same
+      const s = got.xml ? got.xml.toString("utf8").replace(/^﻿/, "").replace(/\r\n?/g, "\n") : ""
+      r = got.xml ? cii(s) : { syntax: null }
+      Object.assign(r, { from: "pdf", embedded: got.name ?? null, attachments: got.attachments, xmlSha256: got.xml ? crypto.createHash("sha256").update(got.xml).digest("hex") : null })
+      if (got.why) r.why = got.why
+    } else {
+      const s = fs.readFileSync(path.join(dir, f), "utf8").replace(/\r\n?/g, "\n")
+      // decided by the first element, not by the first 2000 characters: a long comment above it hid CII before
+      const isCii = rootOf(s) === "CrossIndustryInvoice"
+      r = isCii ? cii(s) : ubl(s)
+    }
     r.file = f
     r.missing = must.filter((k) => r[k] == null || r[k] === "")
     r.sumOk = r.net != null && r.tax != null && r.gross != null ? Math.abs(r.net + r.tax - r.gross) < 0.005 : null
@@ -86,12 +102,17 @@ if (process.exitCode !== 2) {
     totalsAddUp: sumChecked.filter((r) => r.sumOk).length,
     withIban: rows.filter((r) => r.iban).length,
     withDueDate: rows.filter((r) => r.due).length,
+    pdf: rows.filter((r) => r.from === "pdf").length,
+    pdfWithInvoice: rows.filter((r) => r.from === "pdf" && r.syntax).length,
+    pdfWithoutInvoice: rows.filter((r) => r.from === "pdf" && !r.syntax).length,
+    // MINIMUM and BASIC WL carry no invoice lines, so we count them apart
+    minimumOrBasicWl: rows.filter((r) => /:(minimum|basicwl)$/i.test(r.profile || "")).length,
     msTotal: Math.round(ms * 10) / 10,
     msPerFile: rows.length ? Math.round((ms / rows.length) * 100) / 100 : null,
     modelCalls: 0,
   }
   console.log(JSON.stringify(summary, null, 1))
-  for (const r of rows.filter((r) => r.missing.length || r.sumOk === false)) console.log("  gap:", r.file, "missing", r.missing.join(",") || "-", "| sum ok", r.sumOk)
+  for (const r of rows.filter((r) => r.missing.length || r.sumOk === false)) console.log("  gap:", r.file, "missing", r.missing.join(",") || "-", "| sum ok", r.sumOk, r.why ? `| ${r.why}` : "")
   for (const r of rows.slice(0, 3)) console.log("  e.g.", r.file, "|", r.number, "|", r.issued, "|", r.seller, "->", r.buyer, "|", r.net, "+", r.tax, "=", r.gross, r.currency, "| lines", r.lines)
   if (out) fs.writeFileSync(out, JSON.stringify({ summary, rows }, null, 1))
 }

@@ -1,2 +1,6 @@
 samples/
 result.json
+samples-pdf/
+result-pdf.json
+result-measured.json
+result-pdf-measured.json

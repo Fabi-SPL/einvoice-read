@@ -1,0 +1,18 @@
+{
+ "files": 131,
+ "ubl": 0,
+ "cii": 130,
+ "allNineFieldsRead": 130,
+ "totalsAddUp": 130,
+ "withIban": 48,
+ "withDueDate": 40,
+ "pdf": 105,
+ "pdfWithInvoice": 104,
+ "pdfWithoutInvoice": 1,
+ "minimumOrBasicWl": 11,
+ "pdfPairs": 26,
+ "pairsSameXml": 22,
+ "pairsSameValues": 22,
+ "modelCalls": 0,
+ "sha256OfValues": "77095b43e218c71148063a06a335552971e5215289a55f2bfb6f0d7eb9fc76ac"
+}

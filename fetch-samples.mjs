@@ -4,7 +4,9 @@ import fs from "node:fs"
 import path from "node:path"
 import crypto from "node:crypto"
 
-const { repo, commit, files } = JSON.parse(fs.readFileSync(new URL("./samples.json", import.meta.url), "utf8"))
+// a second argument names another list of the same shape, e.g. samples-pdf.json
+const list = process.argv[3] ? path.resolve(process.argv[3]) : new URL("./samples.json", import.meta.url)
+const { repo, commit, files } = JSON.parse(fs.readFileSync(list, "utf8"))
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex")
 const dir = process.argv[2]
 
@@ -12,7 +14,7 @@ async function get(p) {
   let why = ""
   for (let i = 0; i < 3; i += 1) {
     try {
-      const r = await fetch(`https://raw.githubusercontent.com/${repo}/${commit}/${p}`, { signal: AbortSignal.timeout(20000) })
+      const r = await fetch(`https://raw.githubusercontent.com/${repo}/${commit}/${p.split("/").map(encodeURIComponent).join("/")}`, { signal: AbortSignal.timeout(60000) })
       if (r.ok) return { buf: Buffer.from(await r.arrayBuffer()) }
       why = `http ${r.status}`
     } catch (e) { why = String(e.cause?.code || e.name) }
