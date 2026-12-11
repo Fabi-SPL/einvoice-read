@@ -17,7 +17,7 @@ Der Befehl lädt zwei öffentliche Sätze von Testrechnungen, jeweils auf einem 
 - 72 XRechnung-Dateien der KoSIT-Testsuite (XML).
 - 131 Dateien des ZUGFeRD-Korpus: 104 ZUGFeRD- oder Factur-X-PDFs aus sechs Ordnern des Korpus, eine gewöhnliche PDF-Rechnung ohne XML und die 26 XML-Dateien, die der Korpus neben 26 der PDFs veröffentlicht.
 
-Ihre eigenen Dateien lesen Sie mit `node einvoice-read.mjs <Ordner> out.json`: Das liest jede `.xml` und jede `.pdf` im Ordner.
+Ihre eigenen Dateien lesen Sie mit `node einvoice-read.mjs <Ordner> out.json`: Das liest jede `.xml` und jede `.pdf` im Ordner und in jedem Ordner darunter, jede XML-Datei in der Kodierung, die sie selbst angibt, und nennt, wie viele andere Dateien es nicht gelesen hat (eine gespeicherte Mail oder ein ZIP wird nicht gelesen). Eine einzelne Datei geht auch: `node einvoice-read.mjs rechnung.xml out.json`.
 
 ## Was Sie sehen sollten
 
