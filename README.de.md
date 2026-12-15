@@ -57,7 +57,7 @@ Eine ZUGFeRD-2- oder Factur-X-PDF trägt die Rechnung als Anhang mit dem Namen `
 Dieses Skript liest E-Rechnungen, es bucht sie nicht. Den Teil darum herum bauen wir für Unternehmen, auf ihren eigenen Systemen:
 
 - Eingang: vom Postfach, in dem Ihre Rechnungen ankommen, bis in die Buchhaltung oder das ERP, das Sie führen. Dieser Leser sitzt in der Mitte, und was die Strecke nicht lesen kann, etwa einen Scan, setzt sie mit dem Grund auf eine Liste für einen Menschen.
-- Ausgang: von dem System, in dem Ihre Rechnungen entstehen, zu einer XRechnung oder ZUGFeRD-Rechnung. Lag Ihr Umsatz 2026 über 800.000 Euro, stellen Sie Rechnungen an andere Unternehmen in Deutschland für Umsätze ab dem 1. Januar 2027 als E-Rechnung aus, mit Ausnahmen, die Ihre Steuerberatung für Ihren Fall kennt. Für den Ausgang gibt es bei uns noch keinen öffentlichen Code.
+- Ausgang: von dem System, in dem Ihre Rechnungen entstehen, zu einer XRechnung oder ZUGFeRD-Rechnung. Lag Ihr Umsatz 2026 über 800.000 Euro, stellen Sie Rechnungen an andere Unternehmen in Deutschland für Umsätze ab dem 1. Januar 2027 als E-Rechnung aus, mit Ausnahmen, die Ihre Steuerberatung für Ihren Fall kennt. Für den Ausgang ist unser öffentlicher Code einvoice-write: https://github.com/Fabi-SPL/einvoice-write
 
 Das Angebot ist neu. Schreiben Sie an hello@keled.de, welche Buchhaltungs- oder Rechnungssoftware Sie nutzen und wie viele Rechnungen im Monat ein- und ausgehen. Mehr über uns: https://keled.de
 

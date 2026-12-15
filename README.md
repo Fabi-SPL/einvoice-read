@@ -76,7 +76,7 @@ A ZUGFeRD 2 or Factur-X PDF carries the invoice as an attachment named `factur-x
 This script reads e-invoices; it does not book them. For firms we build the part around it, on their own systems:
 
 - Incoming: from the mailbox your invoices arrive in to the books or ERP you keep. This reader sits in the middle, and what the pipeline cannot read, a scan for example, goes on a list for a person with the reason.
-- Outgoing: from the system your invoices are made in to an XRechnung or ZUGFeRD invoice. If your turnover in 2026 was above 800,000 euros, your invoices to other businesses in Germany for sales from 1 January 2027 are e-invoices, with exceptions your tax adviser knows for your case. For the outgoing side we have no public code yet.
+- Outgoing: from the system your invoices are made in to an XRechnung or ZUGFeRD invoice. If your turnover in 2026 was above 800,000 euros, your invoices to other businesses in Germany for sales from 1 January 2027 are e-invoices, with exceptions your tax adviser knows for your case. For the outgoing side our public code is einvoice-write: https://github.com/Fabi-SPL/einvoice-write
 
 The offer is new. Write to hello@keled.de with the bookkeeping or invoicing software you use and how many invoices come in and go out each month. More about us: https://keled.de
 
