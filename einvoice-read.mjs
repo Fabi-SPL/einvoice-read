@@ -6,6 +6,8 @@ import path from "node:path"
 import crypto from "node:crypto"
 import { invoiceFromPdf, rootOf } from "./pdf.mjs"
 
+// the biggest of the 203 test files holds 2.2 MB; past 512 MB a file cannot even be held as one string
+const MAX_FILE = 64 * 1048576
 const dir = process.argv[2]
 const out = process.argv[3]
 if (!dir || !fs.existsSync(dir)) { console.error("usage: node einvoice-read.mjs <folder> [out.json]"); process.exitCode = 2 }
@@ -71,20 +73,29 @@ if (process.exitCode !== 2) {
   const t0 = process.hrtime.bigint()
   for (const f of files) {
     let r
-    if (/\.pdf$/i.test(f)) {
-      // a ZUGFeRD or Factur-X PDF: take the CII invoice out of it, then read it like any CII file
-      const got = invoiceFromPdf(fs.readFileSync(path.join(dir, f)))
-      // XML reads a line end written as CR LF or CR as one LF (XML 1.0, section 2.11), so a name broken over two lines reads the same
-      const s = got.xml ? got.xml.toString("utf8").replace(/^﻿/, "").replace(/\r\n?/g, "\n") : ""
-      r = got.xml ? cii(s) : { syntax: null }
-      Object.assign(r, { from: "pdf", embedded: got.name ?? null, attachments: got.attachments, xmlSha256: got.xml ? crypto.createHash("sha256").update(got.xml).digest("hex") : null })
-      if (got.why) r.why = got.why
-    } else {
-      const s = fs.readFileSync(path.join(dir, f), "utf8").replace(/\r\n?/g, "\n")
-      // decided by the first element, not by the first 2000 characters: a long comment above it hid CII before
-      const isCii = rootOf(s) === "CrossIndustryInvoice"
-      r = isCii ? cii(s) : ubl(s)
+    const isPdf = /\.pdf$/i.test(f)
+    try {
+      const size = fs.statSync(path.join(dir, f)).size
+      if (size > MAX_FILE) r = { syntax: null, why: `not read: the file holds ${(size / 1048576).toFixed(1)} MB, more than the ${MAX_FILE / 1048576} MB this script reads` }
+      else if (isPdf) {
+        // a ZUGFeRD or Factur-X PDF: take the CII invoice out of it, then read it like any CII file
+        const got = invoiceFromPdf(fs.readFileSync(path.join(dir, f)))
+        // XML reads a line end written as CR LF or CR as one LF (XML 1.0, section 2.11), so a name broken over two lines reads the same
+        const s = got.xml ? got.xml.toString("utf8").replace(/^﻿/, "").replace(/\r\n?/g, "\n") : ""
+        r = got.xml ? cii(s) : { syntax: null }
+        Object.assign(r, { from: "pdf", embedded: got.name ?? null, attachments: got.attachments, xmlSha256: got.xml ? crypto.createHash("sha256").update(got.xml).digest("hex") : null })
+        if (got.why) r.why = got.why
+      } else {
+        const s = fs.readFileSync(path.join(dir, f), "utf8").replace(/\r\n?/g, "\n")
+        // decided by the first element, not by the first 2000 characters: a long comment above it hid CII before
+        const isCii = rootOf(s) === "CrossIndustryInvoice"
+        r = isCii ? cii(s) : ubl(s)
+      }
+    } catch (e) {
+      // a file that cannot be read becomes a row with its reason; it never ends the run for the files after it
+      r = { syntax: null, why: `not read: ${e.message}` }
     }
+    if (isPdf) r.from = "pdf"
     r.file = f
     r.missing = must.filter((k) => r[k] == null || r[k] === "")
     r.sumOk = r.net != null && r.tax != null && r.gross != null ? Math.abs(r.net + r.tax - r.gross) < 0.005 : null

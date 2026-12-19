@@ -55,6 +55,8 @@ Nine fields per invoice: number, issue date, seller, buyer, currency, net, tax, 
 
 A ZUGFeRD 2 or Factur-X PDF carries the invoice as an attachment named `factur-x.xml`, `zugferd-invoice.xml` or `xrechnung.xml`. `pdf.mjs` finds the attachments, also those listed inside compressed object streams, unpacks the one with that name (Flate, with Node's own zlib) and reads it only when its first element is `CrossIndustryInvoice`. An encrypted PDF, a ZUGFeRD 1.0 invoice and an attachment packed with another filter are reported, not guessed.
 
+A file above 64 MB, and a PDF whose packed streams unpack to more than 16 MB in one stream or 64 MB in all, is reported and not read. The biggest stream in the 105 sample PDFs unpacks to 1.3 MB. A file that cannot be read becomes a row with its reason, and the files after it are still read.
+
 ## Are the values right, or only filled?
 
 - `python3 check.py samples result.json` is a second reader for the XRechnung set, written apart from the first, with Python's own XML parser. It compares all 648 values: `files equal in all nine fields 72, files with a difference 0`. It found two wrong values in our own first version, a buyer's name with an ampersand left as `&amp;`, fixed here.
