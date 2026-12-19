@@ -64,18 +64,36 @@ function stringOf(d, key) {
   return null
 }
 
-function unpack(dict, raw) {
+// How far one PDF may unpack. The biggest packed stream in the 105 sample PDFs unpacks to 1.3 MB, and an invoice is
+// kilobytes. Without a cap, a 905 byte PDF packed twice made the reader hold 1 GB, and an attachment that unpacks past
+// 512 MB stopped the whole folder.
+export const MAX_STREAM = 16 * 1048576
+export const MAX_UNPACKED = 64 * 1048576
+const TOO_BIG = `it unpacks to more than ${MAX_STREAM / 1048576} MB in one stream or ${MAX_UNPACKED / 1048576} MB in all, far more than an invoice needs`
+
+// budget: { left } bytes this PDF may still unpack; set budget.over when a stream hits the cap
+function unpack(dict, raw, budget) {
   const f = (dict.match(/\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/) || [])[1] || ""
   let b = raw
   for (const x of f.match(/\/[A-Za-z0-9]+/g) || []) {
-    if (x === "/FlateDecode" || x === "/Fl") b = zlib.inflateSync(b, { finishFlush: zlib.constants.Z_SYNC_FLUSH })
-    else throw new Error(`the attachment is packed with ${x.slice(1)}, which this script does not unpack`)
+    if (x === "/FlateDecode" || x === "/Fl") {
+      const cap = Math.min(MAX_STREAM, budget.left)
+      try {
+        if (cap < 1) throw Object.assign(new RangeError("nothing left to unpack"), { code: "ERR_BUFFER_TOO_LARGE" })
+        b = zlib.inflateSync(b, { finishFlush: zlib.constants.Z_SYNC_FLUSH, maxOutputLength: cap })
+      } catch (e) {
+        if (e.code !== "ERR_BUFFER_TOO_LARGE") throw e
+        budget.over = TOO_BIG
+        throw new Error(TOO_BIG)
+      }
+      budget.left -= b.length
+    } else throw new Error(`the attachment is packed with ${x.slice(1)}, which this script does not unpack`)
   }
   return b
 }
 
 // every object of the file: its dictionary and, for a stream, where its bytes are
-function objects(s) {
+function objects(s, budget) {
   const objs = new Map()
   const re = /(\d+)\s+(\d+)\s+obj\b/g
   let m
@@ -112,7 +130,7 @@ function objects(s) {
   for (const o of [...objs.values()]) {
     if (!o.data || !/\/Type\s*\/ObjStm/.test(o.dict)) continue
     let t
-    try { t = unpack(o.dict, Buffer.from(s.slice(o.data[0], o.data[1]), "latin1")).toString("latin1") } catch { continue }
+    try { t = unpack(o.dict, Buffer.from(s.slice(o.data[0], o.data[1]), "latin1"), budget).toString("latin1") } catch { continue }
     const first = Number((o.dict.match(/\/First\s+(\d+)/) || [])[1])
     const n = Number((o.dict.match(/\/N\s+(\d+)/) || [])[1])
     const head = t.slice(0, first).trim().split(/\s+/).map(Number)
@@ -149,7 +167,8 @@ export function invoiceFromPdf(buf) {
   const s = buf.toString("latin1")
   if (!s.slice(0, 1024).includes("%PDF-")) return { why: "not a PDF", attachments: [] }
   if (/(?:trailer\s*<<|\/Type\s*\/XRef)[\s\S]{0,4000}?\/Encrypt(?![A-Za-z])/.test(s)) return { why: "the PDF is encrypted", attachments: [] }
-  const objs = objects(s)
+  const budget = { left: MAX_UNPACKED, over: null }
+  const objs = objects(s, budget)
   const files = []
   for (const o of objs.values()) {
     const ef = /\/EF\s*<<([\s\S]*?)>>/.exec(o.dict)
@@ -169,11 +188,12 @@ export function invoiceFromPdf(buf) {
     const o = objs.get(f.ref)
     if (!o || !o.data) continue
     let b
-    try { b = unpack(o.dict, Buffer.from(s.slice(o.data[0], o.data[1]), "latin1")) } catch (e) { broken = `${f.name || "an attachment"} cannot be unpacked: ${e.message}`; continue }
+    try { b = unpack(o.dict, Buffer.from(s.slice(o.data[0], o.data[1]), "latin1"), budget) } catch (e) { broken = `${f.name || "an attachment"} cannot be unpacked: ${e.message}`; continue }
     const root = rootOf(b.toString("utf8"))
     if (root === "CrossIndustryInvoice") return { xml: b, name: f.name, attachments }
     if (root === "CrossIndustryDocument") old = `${f.name} is ZUGFeRD 1.0, which this script does not read`
   }
   if (old || broken) return { why: old || broken, attachments }
+  if (budget.over) return { why: `not read: ${budget.over}`, attachments }
   return { why: files.length ? `none of its ${attachments.length} attachment(s) is a CII invoice` : "no invoice inside: the PDF has no attachment", attachments }
 }
