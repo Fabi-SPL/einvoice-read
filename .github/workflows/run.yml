@@ -1,11 +1,12 @@
-# Runs the published check on GitHub's own machine: on every push, once a week, and on request.
+# Runs the published check on GitHub's own machine: on every push and on request.
+# The schedule below asks GitHub for a Monday run; none had started by 21 December 2026.
 # The run page summary shows the whole table, and the last line reads SAME when every count and value is the one we published.
 name: run
 
 on:
   push:
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "23 6 * * 1"
   workflow_dispatch:
 
 permissions:
