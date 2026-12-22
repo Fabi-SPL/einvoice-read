@@ -37,6 +37,8 @@ node run.mjs
 
 It downloads the public test files at one fixed commit each, checks each file by its SHA-256, reads them and compares every count and value with ours. The last line reads `SAME` when all of them match, and the exit code is 0 only then.
 
+Then `node test-hidden.mjs` builds 20 files from two of those samples, half of them with an old total left where a reader might take it by mistake, and checks what the reader makes of each. A fix for a value read from the wrong place adds its case there.
+
 The second reader, written apart from the first with Python's own XML parser, compares all values of the XRechnung set:
 
 ```

@@ -19,10 +19,98 @@ const plain = (v) => v.replace(/&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|a
 const first = (s, n) => { const m = s.match(new RegExp(`<${tag(n)}(?:\\s[^>]*)?>([^<]*)</${tag(n)}>`)); return m ? plain(m[1].trim()) : null }
 const block = (s, n) => { const m = s.match(new RegExp(`<${tag(n)}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag(n)}>`)); return m ? m[1] : "" }
 const count = (s, n) => (s.match(new RegExp(`<${tag(n)}(?:\\s[^>]*)?>`, "g")) || []).length
-const num = (v) => (v == null || v === "" ? null : Number(v))
+// an amount as XML Schema writes it (xsd:decimal); "12 EUR" or "1e3" is none, and a line without one is named
+const num = (v) => (v != null && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v) ? Number(v) : null)
 const day = (v) => { if (!v) return null; const d = v.replace(/\D/g, ""); return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : v.slice(0, 10) }
 
-function ubl(s) {
+// what this script reads, and where it stands in the file
+const LEAF = {}
+const leaves = (names) => Object.fromEntries(names.split(" ").map((n) => [n, LEAF]))
+const PARTY = { Party: { PartyName: leaves("Name"), PartyTaxScheme: leaves("CompanyID"), PartyLegalEntity: leaves("RegistrationName") } }
+const UBL = {
+  ...leaves("ID IssueDate DueDate DocumentCurrencyCode InvoiceLine CreditNoteLine"), AccountingSupplierParty: PARTY, AccountingCustomerParty: PARTY,
+  PaymentMeans: { PayeeFinancialAccount: leaves("ID") }, TaxTotal: leaves("TaxAmount"), LegalMonetaryTotal: leaves("TaxExclusiveAmount TaxInclusiveAmount PayableAmount"),
+}
+const CII = {
+  ExchangedDocumentContext: { GuidelineSpecifiedDocumentContextParameter: leaves("ID") },
+  ExchangedDocument: { ID: LEAF, IssueDateTime: leaves("DateTimeString") },
+  SupplyChainTradeTransaction: {
+    IncludedSupplyChainTradeLineItem: LEAF,
+    ApplicableHeaderTradeAgreement: { SellerTradeParty: { Name: LEAF, SpecifiedTaxRegistration: leaves("ID") }, BuyerTradeParty: leaves("Name") },
+    ApplicableHeaderTradeSettlement: {
+      InvoiceCurrencyCode: LEAF, SpecifiedTradePaymentTerms: { DueDateDateTime: leaves("DateTimeString") },
+      SpecifiedTradeSettlementPaymentMeans: { PayerPartyDebtorFinancialAccount: leaves("IBANID"), PayeePartyCreditorFinancialAccount: leaves("IBANID") },
+      SpecifiedTradeSettlementHeaderMonetarySummation: leaves("TaxBasisTotalAmount TaxTotalAmount GrandTotalAmount DuePayableAmount"),
+    },
+  },
+}
+const READS = { Invoice: UBL, CreditNote: UBL, CrossIndustryInvoice: CII }
+// these may stand more than once in a valid invoice; the first one is read, as before
+const MANY = new Set("InvoiceLine CreditNoteLine IncludedSupplyChainTradeLineItem PartyName PartyTaxScheme PartyLegalEntity PaymentMeans TaxTotal SpecifiedTaxRegistration SpecifiedTradePaymentTerms SpecifiedTradeSettlementPaymentMeans TaxTotalAmount".split(" "))
+
+// One walk through the file, the way an XML reader sees it: a comment and a processing instruction are no text, CDATA is plain
+// text (XML 1.0, sections 2.5 to 2.7), and what stands anywhere else than READS says is left out. So a price in a comment, in an
+// extension or in another block of the line never stands in for the one that is paid. What no XML reader would take, a DOCTYPE,
+// which can give any value another meaning, and a value that stands twice are refused with the reason.
+const local = (n) => n.slice(n.indexOf(":") + 1)
+function onlyWhatIsRead(s) {
+  const no = (why) => { throw new Error(why) }
+  const bad = () => no(`it is not well-formed, near character ${i + 1}`)
+  const to = (mark, from) => { const at = s.indexOf(mark, from); if (at < 0) bad(); return at }
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  const NAME = /[^\s<>"'=/&]+/y, ATTR = /\s+([^\s<>"'=/&]+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y, END = /\s*(\/?)>/y
+  const take = (re, at) => { re.lastIndex = at; return re.exec(s) }
+  const out = [], stack = []
+  let i = s.charCodeAt(0) === 0xfeff ? 1 : 0, roots = 0
+  while (i < s.length) {
+    const top = stack[stack.length - 1], lt = s.indexOf("<", i), text = s.slice(i, lt < 0 ? s.length : lt)
+    if (top ? top.reads : text.trim()) { if (!top) bad(); out.push(text) }
+    if (lt < 0) break
+    if (s.startsWith("<!--", lt)) i = to("-->", lt + 4) + 3
+    else if (s.startsWith("<?", lt)) i = to("?>", lt + 2) + 2
+    else if (s.startsWith("<![CDATA[", lt)) {
+      const end = to("]]>", lt + 9)
+      if (!top) bad()
+      if (top.reads) out.push(esc(s.slice(lt + 9, end)))
+      i = end + 3
+    } else if (s.startsWith("<!", lt)) no("it brings its own DOCTYPE, which an e-invoice does not need")
+    else if (s[lt + 1] === "/") {
+      const end = to(">", lt), name = s.slice(lt + 2, end).trimEnd()
+      if (!top || top.name !== name) bad()
+      stack.pop()
+      if (top.reads) out.push(`</${local(name)}>`)
+      i = end + 1
+    } else {
+      const m = take(NAME, lt + 1)
+      if (!m) bad()
+      const name = m[0], n = local(name), attrs = new Map()
+      i = NAME.lastIndex
+      for (let a = take(ATTR, i); a; a = take(ATTR, i)) {
+        if (attrs.has(a[1])) bad()
+        attrs.set(a[1], a[2] ?? a[3])
+        i = ATTR.lastIndex
+      }
+      const end = take(END, i)
+      if (!end) bad()
+      i = END.lastIndex
+      if (!top && (roots += 1) > 1) bad()
+      const from = top ? top.reads : READS
+      const reads = from && Object.hasOwn(from, n) ? from[n] : null
+      if (reads && top) {
+        if (top.seen.has(n) && !MANY.has(n)) no(`${n} stands twice in ${local(top.name)}`)
+        top.seen.add(n)
+      }
+      const open = () => out.push(`<${n}${[...attrs].map(([k, v]) => ` ${k}="${v.replace(/"/g, "&quot;").replace(/>/g, "&gt;")}"`).join("")}>`)
+      if (end[1]) { if (reads && reads !== LEAF) { open(); out.push(`</${n}>`) } } // <a/> is <a></a>; an empty value is no value
+      else { stack.push({ name, reads, seen: new Set() }); if (reads) open() }
+    }
+  }
+  if (stack.length) bad()
+  return out.join("")
+}
+
+function ubl(xml) {
+  const s = onlyWhatIsRead(xml)
   const seller = block(s, "AccountingSupplierParty"), buyer = block(s, "AccountingCustomerParty"), total = block(s, "LegalMonetaryTotal")
   const head = s.slice(0, s.search(new RegExp(`<${tag("AccountingSupplierParty")}`)) >>> 0)
   return {
@@ -43,7 +131,8 @@ function ubl(s) {
   }
 }
 
-function cii(s) {
+function cii(xml) {
+  const s = onlyWhatIsRead(xml)
   const doc = block(s, "ExchangedDocument"), agree = block(s, "ApplicableHeaderTradeAgreement"), settle = block(s, "ApplicableHeaderTradeSettlement")
   const seller = block(agree, "SellerTradeParty"), buyer = block(agree, "BuyerTradeParty"), sum = block(settle, "SpecifiedTradeSettlementHeaderMonetarySummation")
   const vat = seller.match(new RegExp(`<${tag("ID")}\\s[^>]*schemeID="VA"[^>]*>([^<]*)<`))
