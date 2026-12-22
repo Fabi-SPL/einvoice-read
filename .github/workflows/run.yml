@@ -31,5 +31,9 @@ jobs:
           code=${PIPESTATUS[0]}
           { echo '```'; cat run-output.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+      # An empty test file exits 0 as well, so the step asks for the passing line.
       - name: node test-hidden.mjs
-        run: node test-hidden.mjs
+        shell: bash
+        run: |
+          node test-hidden.mjs | tee hidden-output.txt
+          grep -qx "HIDDEN TOTALS: all 20 files read right" hidden-output.txt
