@@ -55,12 +55,15 @@ Nine fields per invoice: number, issue date, seller, buyer, currency, net, tax, 
 
 A ZUGFeRD 2 or Factur-X PDF carries the invoice as an attachment named `factur-x.xml`, `zugferd-invoice.xml` or `xrechnung.xml`. `pdf.mjs` finds the attachments, also those listed inside compressed object streams, unpacks the one with that name (Flate, with Node's own zlib) and reads it only when its first element is `CrossIndustryInvoice`. An encrypted PDF, a ZUGFeRD 1.0 invoice and an attachment packed with another filter are reported, not guessed.
 
+A file above 64 MB, and a PDF whose packed streams unpack to more than 16 MB in one stream or 64 MB in all, is reported and not read. The same goes for a file that keeps the reader busy for more than 20 seconds or needs more than 512 MB of JavaScript memory. The biggest stream the reader opens in the 105 sample PDFs unpacks to 1.3 MB. A file that cannot be read becomes a row with its reason, and the files after it are still read: a second process does the reading, so a bad file can end that process and not the run. `node test-guard.mjs` puts six bad files in front of a good invoice and checks every row.
+
 ## Are the values right, or only filled?
 
 - `python3 check.py samples result.json` is a second reader for the XRechnung set, written apart from the first, with Python's own XML parser. It compares all 648 values: `files equal in all nine fields 72, files with a difference 0`. It found two wrong values in our own first version, a buyer's name with an ampersand left as `&amp;`, fixed here.
 - For the PDFs we took the attachments out a second time with pypdf 5.1.0, a separate PDF library, and named the root element with Python's XML parser: the same invoice bytes in 104 of 104 PDFs, and no invoice in the plain one. That check needs pypdf, so it is not part of `run.mjs`.
 - For 26 PDFs the corpus publishes the XML beside them. In 22 the XML is the PDF's own invoice: the same text once line ends are made equal, and the same nine values. The other 4 (`XRECHNUNG_*`) are a later version of the same invoice, XRechnung 3.0 dated 2024 against XRechnung 2.1 dated 2018 inside the PDF, so their issue dates differ. We publish 22 of 26 as it is.
 - Reading the corpus showed one fault in our first version: it decided CII or UBL from the first 2,000 characters, and the official ZUGFeRD samples open with a licence comment longer than that, so CII files read as UBL. We now decide by the first element. The XRechnung results did not change.
+- A value counts only at its own place in the invoice. Our earlier versions took the first element with the right name, so a total left in a comment in front of the real one was read instead: 305.37 where the invoice says 1305.37. Now a comment, an extension or a foreign block is never read as a value, and a file that is not well-formed, brings its own DOCTYPE or states one total twice is reported with the reason and not read. `node test-hidden.mjs` builds 20 test files from two KoSIT samples and checks each one.
 
 ## What this does not show
 

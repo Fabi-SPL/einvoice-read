@@ -38,11 +38,14 @@ Neun Felder je Rechnung: Nummer, Rechnungsdatum, Verkäufer, Käufer, Währung, 
 
 Eine ZUGFeRD-2- oder Factur-X-PDF trägt die Rechnung als Anhang mit dem Namen `factur-x.xml`, `zugferd-invoice.xml` oder `xrechnung.xml`. `pdf.mjs` findet die Anhänge, auch die in komprimierten Objektströmen, entpackt den mit diesem Namen (Flate, mit Nodes eigenem zlib) und liest ihn nur, wenn sein erstes Element `CrossIndustryInvoice` heißt. Eine verschlüsselte PDF, eine ZUGFeRD-1.0-Rechnung und ein Anhang mit einem anderen Filter werden gemeldet, nicht erraten.
 
+Eine Datei über 64 MB und eine PDF, deren gepackte Ströme auf mehr als 16 MB in einem Strom oder 64 MB insgesamt entpacken, werden gemeldet und nicht gelesen. Dasselbe gilt für eine Datei, die das Skript länger als 20 Sekunden beschäftigt oder mehr als 512 MB JavaScript-Speicher braucht. Der größte Strom, den das Skript in den 105 Beispiel-PDFs öffnet, entpackt auf 1,3 MB. Eine Datei, die sich nicht lesen lässt, wird eine Zeile mit ihrem Grund, und die Dateien danach werden weiter gelesen: Das Lesen übernimmt ein zweiter Prozess, deshalb kann eine schlechte Datei nur ihn beenden und nicht den ganzen Lauf. `node test-guard.mjs` legt sechs schlechte Dateien vor eine gute Rechnung und prüft jede Zeile.
+
 ## Stimmen die Werte, oder sind sie nur gefüllt?
 
 - Für die PDFs haben wir die Anhänge ein zweites Mal mit pypdf 5.1.0 entnommen, einer eigenen PDF-Bibliothek, und das erste Element mit dem XML-Parser von Python bestimmt: dieselben Rechnungsbytes in 104 von 104 PDFs, und keine Rechnung in der gewöhnlichen PDF.
 - Für 26 PDFs veröffentlicht der Korpus das XML daneben. In 22 Fällen ist es die Rechnung aus der PDF: derselbe Text, sobald die Zeilenenden angeglichen sind, und dieselben neun Werte. Die übrigen 4 (`XRECHNUNG_*`) sind eine spätere Fassung derselben Rechnung, XRechnung 3.0 von 2024 statt XRechnung 2.1 von 2018 in der PDF, deshalb weicht das Rechnungsdatum ab. Wir veröffentlichen 22 von 26, so wie es ist.
 - Beim Lesen des Korpus fiel ein Fehler unserer ersten Fassung auf: Sie entschied zwischen CII und UBL anhand der ersten 2.000 Zeichen, und die offiziellen ZUGFeRD-Beispiele beginnen mit einem längeren Lizenzkommentar. Jetzt entscheidet das erste Element. Die Ergebnisse der XRechnung-Dateien haben sich dadurch nicht geändert.
+- Ein Wert zählt nur an seiner Stelle in der Rechnung. Unsere früheren Fassungen nahmen das erste Element mit dem passenden Namen. Stand ein alter Betrag in einem Kommentar vor dem richtigen, lasen sie den alten: 305,37 statt 1305,37. Jetzt gilt nichts mehr als Wert, was in einem Kommentar, einer Erweiterung oder einem fremden Block steht. Eine Datei mit Formfehlern, mit eigenem DOCTYPE oder mit zwei Gesamtbeträgen wird mit dem Grund gemeldet und nicht gelesen. `node test-hidden.mjs` baut dafür 20 Dateien aus zwei KoSIT-Beispielen und prüft jede.
 
 ## Was es nicht zeigt
 
