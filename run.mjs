@@ -1,6 +1,6 @@
 // One command: download the test invoices, read them, compare the result with ours.   node run.mjs
 // Two sets: the 72 XRechnung XML files of the KoSIT test suite, and 131 files of the ZUGFeRD corpus (105 PDFs, 26 XML).
-// Exit 0 only when every count and every value of both sets is the one we published.
+// Exit 0 only when every count and every value of both sets is the one we published and the own folder check (test-own.mjs) holds.
 import fs from "node:fs"
 import path from "node:path"
 import crypto from "node:crypto"
@@ -55,6 +55,9 @@ function main() {
   console.log(`node     ${process.version} on ${process.platform} ${process.arch}`)
   let off = 0
   for (const set of SETS) off += runSet(set)
+  // a firm's own export: month folders, files left out, declared encodings, one file (test-own.mjs builds it from the KoSIT samples)
+  console.log("\nOwn export folder")
+  if (!step("test-own.mjs", [])) off += 1
   console.log(off ? `\nDIFFERENT: ${off} line(s) are not what we published` : "\nSAME: every count and every value is the one we published")
   return off ? 1 : 0
 }

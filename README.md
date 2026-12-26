@@ -17,7 +17,7 @@ The command downloads two sets of public test invoices at one fixed commit each,
 - 72 XRechnung files of the KoSIT test suite (XML).
 - 131 files of the ZUGFeRD corpus: 104 ZUGFeRD or Factur-X PDFs from six folders of the corpus, one plain PDF invoice with no XML in it, and the 26 XML files the corpus publishes beside 26 of the PDFs.
 
-To read your own files: `node einvoice-read.mjs <folder> out.json` reads every `.xml` and `.pdf` in the folder.
+To read your own files: `node einvoice-read.mjs <folder> out.json` reads every `.xml` and `.pdf` in the folder and in every folder below it, each XML file in the encoding it declares, and names how many other files it left out (a saved mail or a ZIP is not read). One file works too: `node einvoice-read.mjs rechnung.xml out.json`. `node test-own.mjs` checks all of this on a folder it builds from the test invoices: month folders, a saved mail and a ZIP that must be left out, files in UTF-16 and ISO-8859-1, one that does not decode, an empty file and one file on its own. `node run.mjs` runs it last.
 
 ## What you should see
 
@@ -43,6 +43,9 @@ pdfPairs             26                 same
 pairsSameXml         22                 same
 pairsSameValues      22                 same
 sha256OfValues       77095b43e218c711   same
+
+Own export folder
+OWN FOLDER: all 10 checks hold
 
 SAME: every count and every value is the one we published
 ```
