@@ -64,8 +64,8 @@ function stringOf(d, key) {
   return null
 }
 
-// How far one PDF may unpack. The biggest packed stream in the 105 sample PDFs unpacks to 1.3 MB, and an invoice is
-// kilobytes. Without a cap, a 905 byte PDF packed twice made the reader hold 1 GB, and an attachment that unpacks past
+// How far one PDF may unpack. The biggest stream this script opens in the 105 sample PDFs unpacks to 1.3 MB, and an
+// invoice is kilobytes. Without a cap, a 905 byte PDF packed twice made the reader hold 1 GB, and an attachment that unpacks past
 // 512 MB stopped the whole folder.
 export const MAX_STREAM = 16 * 1048576
 export const MAX_UNPACKED = 64 * 1048576
@@ -134,7 +134,8 @@ function objects(s, budget) {
     const first = Number((o.dict.match(/\/First\s+(\d+)/) || [])[1])
     const n = Number((o.dict.match(/\/N\s+(\d+)/) || [])[1])
     const head = t.slice(0, first).trim().split(/\s+/).map(Number)
-    for (let k = 0; k < n; k += 1) {
+    // /N is the file's own word for how many there are; the list itself says how many can be
+    for (let k = 0; k < n && 2 * k + 1 < head.length; k += 1) {
       const num = head[2 * k], at = first + head[2 * k + 1]
       if (objs.has(num) || !Number.isFinite(at)) continue
       const i = t.indexOf("<<", at)

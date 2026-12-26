@@ -39,6 +39,8 @@ It downloads the public test files at one fixed commit each, checks each file by
 
 Then `node test-hidden.mjs` builds 20 files from two of those samples, half of them with an old total left where a reader might take it by mistake, and checks what the reader makes of each. A fix for a value read from the wrong place adds its case there.
 
+`node test-guard.mjs` puts six files that hang the reader or fill its memory in front of a good invoice. Each must get a row with its reason, and the good one must be read. It takes about a minute. A fix for such a file adds its case there.
+
 The second reader, written apart from the first with Python's own XML parser, compares all values of the XRechnung set:
 
 ```

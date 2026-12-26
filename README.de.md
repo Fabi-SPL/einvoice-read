@@ -38,7 +38,7 @@ Neun Felder je Rechnung: Nummer, Rechnungsdatum, Verkäufer, Käufer, Währung, 
 
 Eine ZUGFeRD-2- oder Factur-X-PDF trägt die Rechnung als Anhang mit dem Namen `factur-x.xml`, `zugferd-invoice.xml` oder `xrechnung.xml`. `pdf.mjs` findet die Anhänge, auch die in komprimierten Objektströmen, entpackt den mit diesem Namen (Flate, mit Nodes eigenem zlib) und liest ihn nur, wenn sein erstes Element `CrossIndustryInvoice` heißt. Eine verschlüsselte PDF, eine ZUGFeRD-1.0-Rechnung und ein Anhang mit einem anderen Filter werden gemeldet, nicht erraten.
 
-Eine Datei über 64 MB und eine PDF, deren gepackte Ströme auf mehr als 16 MB in einem Strom oder 64 MB insgesamt entpacken, werden gemeldet und nicht gelesen. Der größte Strom der 105 Beispiel-PDFs entpackt auf 1,3 MB. Eine Datei, die sich nicht lesen lässt, wird eine Zeile mit ihrem Grund, und die Dateien danach werden weiter gelesen.
+Eine Datei über 64 MB und eine PDF, deren gepackte Ströme auf mehr als 16 MB in einem Strom oder 64 MB insgesamt entpacken, werden gemeldet und nicht gelesen. Dasselbe gilt für eine Datei, die das Skript länger als 20 Sekunden beschäftigt oder mehr als 512 MB JavaScript-Speicher braucht. Der größte Strom, den das Skript in den 105 Beispiel-PDFs öffnet, entpackt auf 1,3 MB. Eine Datei, die sich nicht lesen lässt, wird eine Zeile mit ihrem Grund, und die Dateien danach werden weiter gelesen: Das Lesen übernimmt ein zweiter Prozess, deshalb kann eine schlechte Datei nur ihn beenden und nicht den ganzen Lauf. `node test-guard.mjs` legt sechs schlechte Dateien vor eine gute Rechnung und prüft jede Zeile.
 
 ## Stimmen die Werte, oder sind sie nur gefüllt?
 

@@ -5,6 +5,7 @@ import fs from "node:fs"
 import path from "node:path"
 import crypto from "node:crypto"
 import { invoiceFromPdf, rootOf } from "./pdf.mjs"
+import { asked, guarded } from "./guard.mjs"
 
 // the biggest of the 203 test files holds 2.2 MB; past 512 MB a file cannot even be held as one string
 const MAX_FILE = 64 * 1048576
@@ -102,6 +103,7 @@ function onlyWhatIsRead(s) {
       }
       const open = () => out.push(`<${n}${[...attrs].map(([k, v]) => ` ${k}="${v.replace(/"/g, "&quot;").replace(/>/g, "&gt;")}"`).join("")}>`)
       if (end[1]) { if (reads && reads !== LEAF) { open(); out.push(`</${n}>`) } } // <a/> is <a></a>; an empty value is no value
+      else if (stack.length > 99) no("it is nested more than 100 elements deep, far more than an invoice needs")
       else { stack.push({ name, reads, seen: new Set() }); if (reads) open() }
     }
   }
@@ -160,7 +162,8 @@ if (process.exitCode !== 2) {
   const must = ["number", "issued", "seller", "buyer", "currency", "net", "tax", "gross", "payable"]
   const rows = []
   const t0 = process.hrtime.bigint()
-  for (const f of files) {
+  // the files are read in a second process, so a file that hangs or fills the memory ends that process and not the run
+  for await (const f of asked()) {
     let r
     const isPdf = /\.pdf$/i.test(f)
     try {
@@ -188,8 +191,9 @@ if (process.exitCode !== 2) {
     r.file = f
     r.missing = must.filter((k) => r[k] == null || r[k] === "")
     r.sumOk = r.net != null && r.tax != null && r.gross != null ? Math.abs(r.net + r.tax - r.gross) < 0.005 : null
-    rows.push(r)
+    process.send(r)
   }
+  rows.push(...(await guarded(new URL(import.meta.url), files, (f, why) => ({ syntax: null, why: `not read: ${why}`, ...(/\.pdf$/i.test(f) ? { from: "pdf" } : {}), file: f, missing: must, sumOk: null }))))
   const ms = Number(process.hrtime.bigint() - t0) / 1e6
   const full = rows.filter((r) => r.missing.length === 0)
   const sumChecked = rows.filter((r) => r.sumOk !== null)

@@ -37,3 +37,8 @@ jobs:
         run: |
           node test-hidden.mjs | tee hidden-output.txt
           grep -qx "HIDDEN TOTALS: all 20 files read right" hidden-output.txt
+      - name: node test-guard.mjs
+        shell: bash
+        run: |
+          node test-guard.mjs | tee guard-output.txt
+          grep -qx "BAD FILES: all 7 files right" guard-output.txt
